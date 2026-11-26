@@ -16,7 +16,7 @@ Projeto integrador construido sobre o RAG distribuido do C2.A2.
       `docker compose up --build` sobe redis, jaeger, gateway, 3 APIs, 2 workers e a carga inicial.
 
 - [x] **5. Deploy em nuvem (free tier)** - `render.yaml`, `deploy/render/`
-      URL publica: ver README (secao "URL publica").
+      URL publica: https://plataforma-ia-huh9.onrender.com
 
 - [x] **6. Resiliencia** - `servicos/comum/{resiliencia,circuit_breaker}.py`, `servicos/gateway/internos.py`
       Tempo-limite, retentativa com backoff exponencial + jitter e circuit breaker no gateway, na geracao e na recuperacao.
@@ -41,6 +41,6 @@ Projeto integrador construido sobre o RAG distribuido do C2.A2.
 ## Antes de entregar
 
 - [x] Clone do zero e rode o comando unico - o CI faz isso a cada commit (job `compose`)
-- [ ] A URL publica esta no ar?
+- [x] A URL publica esta no ar? (testada: login, /perguntar, /perguntas pela fila, 401/403, HTTPS)
 - [x] Toda configuracao esta em variavel de ambiente (nada fixo no codigo)?
 - [x] Os logs estao livres de dados pessoais? (sem IP, sem corpo, usuario pseudonimizado)

@@ -15,8 +15,8 @@ virou uma **plataforma cloud-native**:
 
 Construído a partir do [kit de partida C3.A2](https://github.com/howardroatti/sd-2026-2-kit-c3a2).
 
-> **URL pública:** `https://<preencher-apos-o-deploy>.onrender.com` — ver [Deploy em nuvem](#deploy-em-nuvem-free-tier).
-> Documentação interativa em `/docs`, painel em `/painel`.
+> **URL pública: <https://plataforma-ia-huh9.onrender.com>** · [Swagger](https://plataforma-ia-huh9.onrender.com/docs) · [painel](https://plataforma-ia-huh9.onrender.com/painel) · [saúde dos serviços](https://plataforma-ia-huh9.onrender.com/saude/servicos)
+> Credenciais de teste enviadas ao professor em particular. Plano gratuito: após 15 min sem acesso, a primeira requisição leva ~1 min para acordar o serviço.
 
 ---
 
@@ -152,7 +152,7 @@ Pré-requisito: **Docker** com Compose v2. Não precisa de internet, GPU nem cha
 `LLM_API_KEY`, o cliente de LLM do kit entra em **modo simulado**.
 
 ```bash
-git clone https://github.com/Andre-Quintela/C2-Howard.git plataforma-ia
+git clone https://github.com/Andre-Quintela/RAG-Distribuido-em-Microsservicos.git plataforma-ia
 cd plataforma-ia
 
 docker compose up --build          # UM comando: sobe tudo e já indexa documentos/
@@ -261,11 +261,12 @@ Passo a passo:
    - `LLM_API_KEY`: deixe vazia para o modo simulado.
 
    `JWT_SEGREDO` e `PSEUDONIMO_SEGREDO` são gerados pelo próprio Render.
-4. Aguarde o build e anote a URL `https://<nome>.onrender.com` **no topo deste README**.
-5. Teste: `python scripts/demo_fluxo.py --url https://<nome>.onrender.com --usuario aluno --senha <senha>`.
+4. Aguarde o build (~5–10 min). A URL deste projeto é **<https://plataforma-ia-huh9.onrender.com>**.
+5. Teste: `python scripts/demo_fluxo.py --url https://plataforma-ia-huh9.onrender.com --usuario aluno --senha <senha>`.
 
-**HTTPS:** o Render termina o TLS na borda com certificado válido. O gateway roda com `FORCAR_HTTPS=true`:
-qualquer acesso `http://` recebe **308 → https://**, e as respostas levam `Strict-Transport-Security`.
+**HTTPS:** o Render termina o TLS na borda com certificado válido; qualquer acesso `http://` é
+redirecionado para `https://` (a borda do Render responde 301; o gateway, com `FORCAR_HTTPS=true`,
+também redireciona com 308 caso um `http` chegue até ele), e as respostas levam `Strict-Transport-Security`.
 O `/saude` não é redirecionado (é o health check interno do Render).
 
 **CI/CD:** `autoDeploy: true` publica cada commit na `main`. No painel do Render, configure
