@@ -1,34 +1,64 @@
-# RAG distribuido - C2.A2
-#   docker compose up --build
-#   docker compose up --build --scale worker-geracao=3   (varios consumidores na fila)
+# Plataforma de IA como Servico - C3.A2
+#
+#   docker compose up --build                       # sobe TUDO com um comando
+#   docker compose up --build --scale worker-geracao=3
+#   docker compose --profile https up --build       # + Caddy com HTTPS (localhost ou DOMINIO)
+#
+# Portas publicadas no host (o resto e rede interna):
+#   8000  -> API Gateway (unica porta de entrada da API)
+#   16686 -> Jaeger UI (traces)
+#   80/443 -> Caddy (so com --profile https)
 
 x-servico: &servico
   restart: unless-stopped
   env_file:
     - path: .env
-      required: false          # sem .env -> modo simulado do LLM
-  environment:
+      required: false          # sem .env -> padroes abaixo + modo simulado do LLM
+  environment: &ambiente
     URL_REDIS: redis://redis:6379/0
     URL_INGESTAO: http://ingestao:8001
     URL_RECUPERACAO: http://recuperacao:8002
+    URL_GERACAO: http://geracao:8003
     DIR_DADOS: /app/dados
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+    RASTREAMENTO: ${RASTREAMENTO:-otlp}
 
 services:
   redis:
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "yes"]   # fila sobrevive a reinicios
-    ports: ["6379:6379"]
     volumes: ["redis:/data"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 3s
       retries: 10
 
-  # ---------- Servico 1: INGESTAO ----------
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports: ["16686:16686"]     # UI; o OTLP (4318) fica so na rede interna
+
+  # ---------- API GATEWAY (porta de entrada) ----------
+  gateway:
+    <<: *servico
+    build: { context: ., dockerfile: servicos/gateway/Dockerfile }
+    ports: ["8000:8000"]
+    environment:
+      <<: *ambiente
+      JWT_SEGREDO: ${JWT_SEGREDO:-dev-troque-este-segredo-antes-de-publicar-0123456789}
+      USUARIOS: ${USUARIOS:-admin:admin123:admin,aluno:aluno123:usuario}
+      CONFIAR_PROXY: ${CONFIAR_PROXY:-false}
+      FORCAR_HTTPS: ${FORCAR_HTTPS:-false}
+    depends_on:
+      redis: { condition: service_healthy }
+      geracao: { condition: service_healthy }
+      ingestao: { condition: service_healthy }
+
+  # ---------- ARMAZENAMENTO VETORIAL: INGESTAO ----------
   ingestao:
     <<: *servico
     build: { context: ., dockerfile: servicos/ingestao/Dockerfile }
-    ports: ["8001:8001"]
     volumes: ["dados:/app/dados"]
     depends_on:
       redis: { condition: service_healthy }
@@ -38,36 +68,69 @@ services:
     build: { context: ., dockerfile: servicos/ingestao/Dockerfile }
     command: ["python", "-m", "servicos.ingestao.worker"]
     volumes: ["dados:/app/dados"]
-    healthcheck: { disable: true }
+    healthcheck:   # worker nao tem HTTP: saudavel = consegue falar com o broker
+      test: ["CMD", "python", "-c", "import os, redis; redis.Redis.from_url(os.environ['URL_REDIS']).ping()"]
+      interval: 10s
+      retries: 3
     depends_on:
       redis: { condition: service_healthy }
 
-  # ---------- Servico 2: RECUPERACAO ----------
+  # carga inicial dos documentos (roda uma vez e termina)
+  semeador:
+    <<: *servico
+    build: { context: ., dockerfile: servicos/ingestao/Dockerfile }
+    command: ["python", "-m", "servicos.ingestao.semear"]
+    restart: "no"
+    environment:
+      <<: *ambiente
+      DIR_DOCUMENTOS: /app/documentos
+    volumes: ["./documentos:/app/documentos:ro"]
+    healthcheck: { disable: true }
+    depends_on:
+      ingestao: { condition: service_healthy }
+      worker-ingestao: { condition: service_started }
+
+  # ---------- INFERENCIA: RECUPERACAO + GERACAO ----------
   recuperacao:
     <<: *servico
     build: { context: ., dockerfile: servicos/recuperacao/Dockerfile }
-    ports: ["8002:8002"]
     depends_on:
       ingestao: { condition: service_healthy }
 
-  # ---------- Servico 3: GERACAO ----------
   geracao:
     <<: *servico
     build: { context: ., dockerfile: servicos/geracao/Dockerfile }
-    ports: ["8003:8003"]
     depends_on:
       redis: { condition: service_healthy }
       recuperacao: { condition: service_healthy }
 
+  # ---------- WORKER DA FILA DE PERGUNTAS ----------
   worker-geracao:
     <<: *servico
     build: { context: ., dockerfile: servicos/geracao/Dockerfile }
     command: ["python", "-m", "servicos.geracao.worker"]
-    healthcheck: { disable: true }
+    healthcheck:   # worker nao tem HTTP: saudavel = consegue falar com o broker
+      test: ["CMD", "python", "-c", "import os, redis; redis.Redis.from_url(os.environ['URL_REDIS']).ping()"]
+      interval: 10s
+      retries: 3
     depends_on:
       redis: { condition: service_healthy }
       recuperacao: { condition: service_healthy }
 
+  # ---------- HTTPS (opcional: --profile https) ----------
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["https"]
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMINIO: ${DOMINIO:-localhost}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    depends_on: [gateway]
+
 volumes:
   dados:    # indice vetorial persistido (indice.json + vetorizador)
   redis:    # dados do Redis (AOF)
+  caddy:    # certificados TLS

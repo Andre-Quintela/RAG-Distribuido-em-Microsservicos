@@ -15,4 +15,4 @@ COPY servicos/geracao servicos/geracao
 
 EXPOSE 8003
 HEALTHCHECK --interval=5s --timeout=3s --retries=10   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8003/saude', timeout=2)"
-CMD ["uvicorn", "servicos.geracao.app:app", "--host", "0.0.0.0", "--port", "8003"]
+CMD ["uvicorn", "servicos.geracao.app:app", "--host", "0.0.0.0", "--port", "8003", "--no-access-log"]

@@ -15,4 +15,4 @@ COPY servicos/ingestao servicos/ingestao
 
 EXPOSE 8001
 HEALTHCHECK --interval=5s --timeout=3s --retries=10   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/saude', timeout=2)"
-CMD ["uvicorn", "servicos.ingestao.app:app", "--host", "0.0.0.0", "--port", "8001"]
+CMD ["uvicorn", "servicos.ingestao.app:app", "--host", "0.0.0.0", "--port", "8001", "--no-access-log"]

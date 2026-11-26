@@ -1,0 +1,12 @@
+# HTTPS na frente do gateway (docker compose --profile https up)
+#   DOMINIO=localhost      -> certificado da CA interna do Caddy (autoassinado, teste local)
+#   DOMINIO=meu.dominio.com -> certificado Let's Encrypt automatico (VM na nuvem,
+#                              portas 80/443 abertas e DNS apontando para a VM)
+{$DOMINIO} {
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	reverse_proxy gateway:8000
+}

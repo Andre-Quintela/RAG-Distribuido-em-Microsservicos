@@ -15,4 +15,4 @@ COPY servicos/recuperacao servicos/recuperacao
 
 EXPOSE 8002
 HEALTHCHECK --interval=5s --timeout=3s --retries=10   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/saude', timeout=2)"
-CMD ["uvicorn", "servicos.recuperacao.app:app", "--host", "0.0.0.0", "--port", "8002"]
+CMD ["uvicorn", "servicos.recuperacao.app:app", "--host", "0.0.0.0", "--port", "8002", "--no-access-log"]
