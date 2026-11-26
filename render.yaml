@@ -1,0 +1,26 @@
+# Blueprint do Render (render.com > New > Blueprint > este repositorio).
+# Cria 1 web service gratuito com a imagem deploy/render/Dockerfile.
+# autoDeploy: cada commit na main publica de novo (CI/CD) - ver .github/workflows/ci.yml
+services:
+  - type: web
+    name: plataforma-ia
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./deploy/render/Dockerfile
+    dockerContext: .
+    healthCheckPath: /saude
+    autoDeploy: true
+    envVars:
+      - key: JWT_SEGREDO
+        generateValue: true        # o Render gera um segredo forte
+      - key: PSEUDONIMO_SEGREDO
+        generateValue: true
+      - key: USUARIOS              # ex.: admin:pbkdf2...:admin,aluno:pbkdf2...:usuario
+        sync: false                # informado no painel, nunca no repositorio
+      - key: LLM_API_KEY           # vazio = modo simulado
+        sync: false
+      - key: RASTREAMENTO          # nenhum | otlp (com OTEL_EXPORTER_OTLP_ENDPOINT) | console
+        value: nenhum
+      - key: LIMITE_POR_MINUTO
+        value: "30"

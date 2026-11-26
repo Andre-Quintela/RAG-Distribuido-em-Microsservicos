@@ -10,12 +10,14 @@ Voce NAO precisa entender a matematica. Precisa saber:
   - similaridade(a, b) devolve o quanto dois vetores se parecem (0 a 1)
 """
 import numpy as np
-from sklearn.feature_extraction.text import TfidfVectorizer
 
 
 class Vetorizador:
 
     def __init__(self):
+        # import tardio (C3): a recuperacao so usa similaridade() e, sem carregar o
+        # scikit-learn, economiza ~60 MB - importante no free tier de 512 MB
+        from sklearn.feature_extraction.text import TfidfVectorizer
         self._tfidf = TfidfVectorizer(ngram_range=(1, 2), min_df=1)
         self._ajustado = False
 
