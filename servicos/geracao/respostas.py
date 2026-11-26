@@ -19,6 +19,12 @@ def salvar(cliente, id_pergunta, registro):
     cliente.set(_chave(id_pergunta), json.dumps(registro, ensure_ascii=False), ex=TTL_SEGUNDOS)
 
 
+def criar(cliente, id_pergunta, registro) -> bool:
+    """Grava so se ainda nao existir (SET NX). False = id repetido (retentativa do cliente)."""
+    return bool(cliente.set(_chave(id_pergunta), json.dumps(registro, ensure_ascii=False),
+                            ex=TTL_SEGUNDOS, nx=True))
+
+
 def obter(cliente, id_pergunta):
     bruto = cliente.get(_chave(id_pergunta))
     return json.loads(bruto) if bruto else None

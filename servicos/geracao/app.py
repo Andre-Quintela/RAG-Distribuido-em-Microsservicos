@@ -13,7 +13,6 @@ e os trechos recuperados, em vez de quebrar.
 
 Rodar: uvicorn servicos.geracao.app:app --port 8003
 """
-import logging
 import time
 import uuid
 
@@ -22,12 +21,11 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from servicos.comum import fila
+from servicos.comum import fila, rastreamento
 from servicos.geracao import caos, pipeline, respostas
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [geracao] %(name)s: %(message)s")
-
-app = FastAPI(title="Geracao - C2.A2")
+app = FastAPI(title="Geracao - C3.A2")
+rastreamento.configurar("geracao", app)
 
 
 class Pergunta(BaseModel):
@@ -35,8 +33,15 @@ class Pergunta(BaseModel):
     top_k: int = Field(default=3, ge=1, le=10)
 
 
+class PerguntaAssincrona(Pergunta):
+    # o gateway gera o id: se ele repetir a chamada (retentativa), nao enfileiramos duas vezes
+    id: str | None = Field(default=None, pattern=r"^[a-f0-9]{12,32}$")
+    # pseudonimo de quem perguntou (o gateway usa para so o dono ler o resultado)
+    dono: str | None = Field(default=None, max_length=64)
+
+
 class Caos(BaseModel):
-    modo: str = Field(description="nenhum | erro | lento")
+    modo: str = Field(description="nenhum | erro | lento | atraso")
 
 
 @app.post("/perguntar")
@@ -49,12 +54,16 @@ def perguntar(p: Pergunta):
 
 
 @app.post("/perguntas", status_code=202)
-def perguntar_assincrono(p: Pergunta):
-    id_p = uuid.uuid4().hex[:12]
+def perguntar_assincrono(p: PerguntaAssincrona):
+    id_p = p.id or uuid.uuid4().hex[:12]
     try:
         cliente = fila.conectar()
-        respostas.salvar(cliente, id_p, {"id": id_p, "pergunta": p.pergunta,
-                                         "status": "pendente", "criada_em": time.time()})
+        nova = respostas.criar(cliente, id_p, {"id": id_p, "pergunta": p.pergunta, "dono": p.dono,
+                                               "status": "pendente", "criada_em": time.time()})
+        if not nova:  # mesma pergunta reenviada: devolve o que ja existe
+            atual = respostas.obter(cliente, id_p) or {}
+            return {"id": id_p, "status": atual.get("status", "pendente"),
+                    "consultar": f"/perguntas/{id_p}", "repetida": True}
         fila.publicar(cliente, fila.STREAM_PERGUNTAS,
                       {"id": id_p, "pergunta": p.pergunta, "top_k": p.top_k})
     except redis.RedisError as erro:
