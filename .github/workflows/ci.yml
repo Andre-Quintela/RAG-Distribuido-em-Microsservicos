@@ -1,0 +1,53 @@
+# CI/CD: a cada push/PR roda os testes e sobe a stack inteira com UM comando,
+# testando o fluxo real pelo gateway (login -> pergunta -> fila -> worker).
+# O deploy (CD) e feito pelo Render: autoDeploy no render.yaml publica cada
+# commit da main (configure "Auto-Deploy: After CI Checks Pass" no painel).
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - run: pytest -q
+
+  compose:
+    runs-on: ubuntu-latest
+    needs: testes
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sobe a plataforma com um comando
+        run: docker compose up --build -d
+      - name: Aguarda a carga inicial (semeador termina com exit 0)
+        run: |
+          for i in $(seq 1 90); do
+            estado=$(docker compose ps -a semeador --format '{{.State}} {{.ExitCode}}')
+            case "$estado" in
+              "exited 0") echo "carga inicial ok"; exit 0 ;;
+              exited*) echo "semeador falhou: $estado"; exit 1 ;;
+            esac
+            sleep 2
+          done
+          echo "semeador nao terminou"; exit 1
+      - name: Teste de fumaca pelo gateway
+        run: |
+          set -e
+          pip install requests
+          for i in $(seq 1 60); do
+            curl -sf localhost:8000/saude >/dev/null && break; sleep 2; done
+          python scripts/demo_fluxo.py "O que diz o teorema CAP?"
+          curl -sf localhost:8000/saude/servicos
+      - name: Logs em caso de falha
+        if: failure()
+        run: docker compose logs --tail 100
+      - if: always()
+        run: docker compose down -v
