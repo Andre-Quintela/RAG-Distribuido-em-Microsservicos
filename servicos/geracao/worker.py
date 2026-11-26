@@ -15,10 +15,9 @@ import logging
 import os
 import socket
 
-from servicos.comum import fila
+from servicos.comum import fila, rastreamento
 from servicos.geracao import pipeline, respostas
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [worker-geracao] %(name)s: %(message)s")
 log = logging.getLogger("worker")
 
 CONSUMIDOR = f"{socket.gethostname()}-{os.getpid()}"
@@ -63,5 +62,6 @@ def processar(carga):
 
 
 if __name__ == "__main__":
+    rastreamento.configurar("worker-geracao")
     fila.consumir(fila.STREAM_PERGUNTAS, fila.GRUPO_PERGUNTAS, processar,
                   consumidor=CONSUMIDOR, ocioso_ms=REPROCESSAR_APOS_MS)

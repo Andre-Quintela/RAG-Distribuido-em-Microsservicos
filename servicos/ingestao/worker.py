@@ -13,11 +13,10 @@ Rodar: python -m servicos.ingestao.worker
 """
 import logging
 
-from servicos.comum import fila
+from servicos.comum import fila, rastreamento
 from servicos.comum.embeddings import Vetorizador
 from servicos.ingestao import armazenamento
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [worker-ingestao] %(name)s: %(message)s")
 log = logging.getLogger("worker")
 
 
@@ -49,4 +48,5 @@ def indexar_documento(doc):
 
 
 if __name__ == "__main__":
+    rastreamento.configurar("worker-ingestao")
     fila.consumir(fila.STREAM_INGESTAO, fila.GRUPO_INGESTAO, indexar_documento)

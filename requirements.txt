@@ -6,3 +6,9 @@ numpy==2.1.1
 redis==5.0.8
 requests==2.32.3
 python-dotenv==1.0.1
+# rastreamento distribuido (C3)
+opentelemetry-api==1.27.0
+opentelemetry-sdk==1.27.0
+opentelemetry-exporter-otlp-proto-http==1.27.0
+opentelemetry-instrumentation-fastapi==0.48b0
+opentelemetry-instrumentation-requests==0.48b0

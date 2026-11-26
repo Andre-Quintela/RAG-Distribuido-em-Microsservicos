@@ -21,14 +21,15 @@ import requests
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
+from servicos.comum import rastreamento
 from servicos.comum.circuit_breaker import CircuitBreaker, CircuitoAberto
 from servicos.comum.embeddings import similaridade
 from servicos.recuperacao.rerank import reordenar
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [recuperacao] %(name)s: %(message)s")
 log = logging.getLogger("recuperacao")
 
-app = FastAPI(title="Recuperacao - C2.A2")
+app = FastAPI(title="Recuperacao - C3.A2")
+rastreamento.configurar("recuperacao", app)
 URL_INGESTAO = os.getenv("URL_INGESTAO", "http://127.0.0.1:8001")
 TIMEOUT_INGESTAO = float(os.getenv("TIMEOUT_INGESTAO", "5"))
 FATOR_CANDIDATOS = 3  # busca 3*top_k candidatos para o reranking escolher

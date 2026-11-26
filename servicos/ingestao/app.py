@@ -12,18 +12,16 @@ Leitura (REST, consumida pelo servico de recuperacao):
 Rodar: uvicorn servicos.ingestao.app:app --port 8001
 """
 import hashlib
-import logging
 
 import redis
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from servicos.comum import fila
+from servicos.comum import fila, rastreamento
 from servicos.ingestao import armazenamento
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [ingestao] %(name)s: %(message)s")
-
-app = FastAPI(title="Ingestao - C2.A2")
+app = FastAPI(title="Ingestao - C3.A2")
+rastreamento.configurar("ingestao", app)
 repositorio = armazenamento.Repositorio()
 
 

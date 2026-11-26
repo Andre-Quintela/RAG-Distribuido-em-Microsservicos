@@ -16,6 +16,8 @@ import logging
 import threading
 import time
 
+from servicos.comum import rastreamento
+
 log = logging.getLogger("disjuntor")
 
 
@@ -53,6 +55,7 @@ class CircuitBreaker:
                     self._mudar_estado("meio")
                 else:
                     self.recusadas += 1
+                    rastreamento.evento("disjuntor recusou", disjuntor=self.nome)
                     raise CircuitoAberto(f"disjuntor '{self.nome}' aberto: chamada recusada")
             if self.estado == "meio":
                 if self._teste_em_andamento:
@@ -77,6 +80,7 @@ class CircuitBreaker:
     def _mudar_estado(self, novo):
         if novo != self.estado:
             log.warning("disjuntor '%s': %s -> %s", self.nome, self.estado, novo)
+            rastreamento.evento("disjuntor", disjuntor=self.nome, de=self.estado, para=novo)
             self.estado = novo
 
     def retrato(self):

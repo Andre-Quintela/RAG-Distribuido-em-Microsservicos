@@ -12,10 +12,12 @@ Cada tentativa passa pelo disjuntor e conta como falha; quando ele abre,
 CircuitoAberto NAO e repetida - falhamos rapido em vez de insistir.
 """
 import concurrent.futures
+import contextvars
 import logging
 import random
 import time
 
+from servicos.comum import rastreamento
 from servicos.comum.circuit_breaker import CircuitoAberto
 
 log = logging.getLogger("resiliencia")
@@ -39,11 +41,14 @@ class TentativasEsgotadas(Exception):
 
 
 def com_tempo_limite(segundos, funcao, *args, **kwargs):
-    futuro = _pool.submit(funcao, *args, **kwargs)
+    # a thread do pool nao herda o contexto do trace sozinha: copiamos o atual
+    contexto = contextvars.copy_context()
+    futuro = _pool.submit(contexto.run, funcao, *args, **kwargs)
     try:
         return futuro.result(timeout=segundos)
     except concurrent.futures.TimeoutError:
         futuro.cancel()
+        rastreamento.evento("tempo-limite estourado", segundos=segundos)
         raise TempoEsgotado(f"sem resposta em {segundos}s") from None
 
 
@@ -64,5 +69,7 @@ def com_retentativa(funcao, tentativas=3, espera_base=0.5, espera_max=4.0,
             espera += random.uniform(0, espera / 2)
             log.warning("tentativa %d/%d falhou (%r); nova tentativa em %.2fs",
                         n, tentativas, erro, espera)
+            rastreamento.evento("retentativa", tentativa=n, de=tentativas,
+                                erro=repr(erro)[:200], espera_s=round(espera, 2))
             dormir(espera)
     raise TentativasEsgotadas(tentativas, ultimo_erro)

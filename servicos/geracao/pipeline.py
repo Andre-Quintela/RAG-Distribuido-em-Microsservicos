@@ -19,12 +19,14 @@ import time
 
 import requests
 
+from servicos.comum import rastreamento
 from servicos.comum.circuit_breaker import CircuitBreaker, CircuitoAberto
 from servicos.comum.llm import gerar
 from servicos.comum.resiliencia import TentativasEsgotadas, com_retentativa, com_tempo_limite
 from servicos.geracao import avaliacao, caos
 
 log = logging.getLogger("pipeline")
+_tracer = rastreamento.tracer("pipeline")
 
 URL_RECUPERACAO = os.getenv("URL_RECUPERACAO", "http://127.0.0.1:8002")
 TIMEOUT_RECUPERACAO = float(os.getenv("TIMEOUT_RECUPERACAO", "10"))
@@ -55,6 +57,16 @@ def _post_buscar(pergunta, top_k):
 
 
 def recuperar(pergunta, top_k):
+    with _tracer.start_as_current_span("recuperar trechos") as span:
+        span.set_attribute("rag.top_k", top_k)
+        span.set_attribute("disjuntor.recuperacao", disjuntor_recuperacao.estado)
+        busca = _recuperar(pergunta, top_k)
+        span.set_attribute("rag.trechos", len(busca.get("resultados", [])))
+        span.set_attribute("rag.modo_recuperacao", busca.get("modo") or "")
+        return busca
+
+
+def _recuperar(pergunta, top_k):
     try:
         return com_retentativa(
             lambda: disjuntor_recuperacao.chamar(_post_buscar, pergunta, top_k),
@@ -73,9 +85,14 @@ def _gerar(pergunta, contexto):
 
 
 def chamar_llm(pergunta, contexto):
-    return com_retentativa(
-        lambda: disjuntor_llm.chamar(com_tempo_limite, LLM_TIMEOUT, _gerar, pergunta, contexto),
-        tentativas=LLM_TENTATIVAS)
+    with _tracer.start_as_current_span("chamar llm") as span:
+        span.set_attribute("llm.simulado", not os.getenv("LLM_API_KEY"))
+        span.set_attribute("llm.tempo_limite_s", LLM_TIMEOUT)
+        span.set_attribute("llm.tentativas_max", LLM_TENTATIVAS)
+        span.set_attribute("disjuntor.llm", disjuntor_llm.estado)
+        return com_retentativa(
+            lambda: disjuntor_llm.chamar(com_tempo_limite, LLM_TIMEOUT, _gerar, pergunta, contexto),
+            tentativas=LLM_TENTATIVAS)
 
 
 def montar_contexto(trechos):
