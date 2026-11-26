@@ -1,15 +1,19 @@
 """
-Demonstra o fluxo completo: pergunta entra, resposta fundamentada sai.
+Demonstra o fluxo completo PELO GATEWAY: login, pergunta entra, resposta sai.
 
-  python scripts/demo_fluxo.py [--url http://127.0.0.1:8003] ["sua pergunta"]
+  python scripts/demo_fluxo.py [--url https://<sua-url-publica>] ["sua pergunta"]
 
+0) POST /login -> token JWT (e uma chamada sem token, que recebe 401)
 1) fluxo SINCRONO   - POST /perguntar
 2) fluxo ASSINCRONO - POST /perguntas (fila) + GET /perguntas/{id}
+Cada resposta traz o X-Trace-Id: procure-o no Jaeger (http://localhost:16686).
 """
 import argparse
 import time
 
 import requests
+
+from _cliente import argumentos_comuns, sessao
 
 PERGUNTAS = [
     "O que diz o teorema CAP?",
@@ -31,29 +35,38 @@ def mostrar(r):
         a = j["avaliacao"]
         print(f"  avaliacao: fundamentacao={a['fundamentacao']} cobertura={a['cobertura']} "
               f"citacoes={a['citacoes']} aprovada={a['aprovada']}")
-    print(f"  recuperacao: {j['modo_recuperacao']} | {j['duracao_ms']} ms")
+    print(f"  recuperacao: {j['modo_recuperacao']} | {j['duracao_ms']} ms | "
+          f"trace {r.headers.get('X-Trace-Id')}")
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--url", default="http://127.0.0.1:8003")
+    argumentos_comuns(ap)
     ap.add_argument("perguntas", nargs="*")
     args = ap.parse_args()
     perguntas = args.perguntas or PERGUNTAS
 
-    print("=== 1) Fluxo SINCRONO: POST /perguntar ===")
+    print("=== 0) Autenticacao ===")
+    r = requests.post(f"{args.url}/perguntar", json={"pergunta": "x"}, timeout=10,
+                      verify=not args.inseguro)
+    print(f"  sem token: HTTP {r.status_code} - {r.json().get('detail')}")
+    s = sessao(args)
+    print(f"  login como '{args.usuario}': token JWT recebido")
+
+    print("\n=== 1) Fluxo SINCRONO: POST /perguntar ===")
     for p in perguntas:
         print(f"\n> {p}")
-        mostrar(requests.post(f"{args.url}/perguntar", json={"pergunta": p}, timeout=60))
+        mostrar(s.post(f"{args.url}/perguntar", json={"pergunta": p}, timeout=60))
 
     print("\n=== 2) Fluxo ASSINCRONO: POST /perguntas -> fila -> worker-geracao ===")
     p = perguntas[-1]
-    r = requests.post(f"{args.url}/perguntas", json={"pergunta": p}, timeout=10)
+    r = s.post(f"{args.url}/perguntas", json={"pergunta": p}, timeout=10)
     j = r.json()
-    print(f"\n> {p}\n  HTTP {r.status_code}: id={j['id']} status={j['status']}")
+    print(f"\n> {p}\n  HTTP {r.status_code}: id={j['id']} status={j['status']} "
+          f"trace={r.headers.get('X-Trace-Id')}")
     for _ in range(120):
         time.sleep(0.5)
-        registro = requests.get(f"{args.url}{j['consultar']}", timeout=5).json()
+        registro = s.get(f"{args.url}{j['consultar']}", timeout=5).json()
         print(f"  status: {registro['status']}")
         if registro["status"] in ("concluida", "falhou"):
             break

@@ -1,23 +1,24 @@
 """
-Envia os arquivos .txt de documentos/ para a ingestao e espera a indexacao.
+Envia os arquivos .txt de uma pasta PELO GATEWAY (como admin) e espera a indexacao.
 
-  python scripts/carregar_documentos.py [--pasta documentos] [--url http://127.0.0.1:8001]
+  python scripts/carregar_documentos.py [--pasta documentos] [--url http://127.0.0.1:8000]
 
-A ingestao responde 202 na hora (os documentos vao para a fila); este script
-acompanha GET /documentos/{id} ate o worker terminar de indexar.
+O `docker compose up` ja carrega documentos/ sozinho (servico semeador); use
+este script para mandar outros arquivos. O gateway responde 202 na hora (os
+documentos vao para a fila); o script acompanha GET /documentos/{id}.
 """
 import argparse
 import pathlib
 import sys
 import time
 
-import requests
+from _cliente import argumentos_comuns, sessao
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--pasta", default="documentos")
-    ap.add_argument("--url", default="http://127.0.0.1:8001")
+    argumentos_comuns(ap, usuario="admin", senha="admin123")
     ap.add_argument("--espera", type=float, default=60, help="segundos para aguardar a indexacao")
     args = ap.parse_args()
 
@@ -26,7 +27,8 @@ def main():
         sys.exit(f"nenhum .txt em {args.pasta}")
     docs = [{"texto": a.read_text(encoding="utf-8"), "origem": a.name} for a in arquivos]
 
-    r = requests.post(f"{args.url}/documentos", json=docs, timeout=10)
+    s = sessao(args)
+    r = s.post(f"{args.url}/documentos", json=docs, timeout=10)
     r.raise_for_status()
     aceitos = r.json()["documentos"]
     print(f"{len(aceitos)} documentos enfileirados (HTTP {r.status_code}):")
@@ -35,20 +37,21 @@ def main():
 
     print("aguardando o worker indexar", end="", flush=True)
     faltando = {d["id"]: d["origem"] for d in aceitos}
+    versao = None
     limite = time.time() + args.espera
     while faltando and time.time() < limite:
         for id_doc in list(faltando):
-            if requests.get(f"{args.url}/documentos/{id_doc}", timeout=5).json()["indexado"]:
+            status = s.get(f"{args.url}/documentos/{id_doc}", timeout=5).json()
+            if status["indexado"]:
                 faltando.pop(id_doc)
+                versao = status["versao_indice"]
         print(".", end="", flush=True)
         time.sleep(0.5)
     print()
 
-    saude = requests.get(f"{args.url}/saude", timeout=5).json()
     if faltando:
         sys.exit(f"ainda nao indexados: {list(faltando.values())} - veja os logs do worker-ingestao")
-    print(f"pronto: indice v{saude['versao_indice']} com {saude['documentos']} documentos "
-          f"e {saude['trechos']} trechos")
+    print(f"pronto: todos indexados (indice v{versao})")
 
 
 if __name__ == "__main__":
