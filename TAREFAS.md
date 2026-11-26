@@ -1,32 +1,46 @@
-# TAREFAS - Trabalho C2.A2 (RAG Distribuido)
+# TAREFAS - Trabalho C3.A2 (Plataforma de IA como Servico)
+
+Projeto integrador construido sobre o RAG distribuido do C2.A2.
 
 ## Nucleo obrigatorio
 
-- [x] **1. Persistir o indice** - `servicos/ingestao/armazenamento.py`
-      `dados/indice.json` + `dados/vetorizador-vN.joblib`, gravados com troca atomica.
+- [x] **1. Autenticacao JWT no gateway** - `servicos/gateway/autenticacao.py`, `app.py`
+      `POST /login` emite token HS256 (exp, iss, papel); 401 sem token/invalido/expirado; 403 sem papel.
 
-- [x] **2. Busca por similaridade** - `servicos/recuperacao/app.py`
-      Pergunta vetorizada via `POST /vetorizar` da ingestao, cosseno, top_k.
+- [x] **2. Rate limit no gateway** - `servicos/gateway/limite.py`
+      Janela deslizante por usuario (e por IP no login) no Redis, com fallback em memoria; 429 + Retry-After.
 
-- [x] **3. Circuit breaker no LLM** - `servicos/geracao/pipeline.py`
-      `com_retentativa(disjuntor.chamar(com_tempo_limite(gerar)))`; 503 com trechos quando aberto.
+- [x] **3. Dockerfile de cada servico** - `servicos/{gateway,ingestao,recuperacao,geracao}/Dockerfile`
 
-- [x] **4. Mensageria** - `servicos/comum/fila.py`, workers e `docker-compose.yml`
-      Ingestao (`stream:ingestao`) e perguntas assincronas (`stream:perguntas`) por Redis Streams.
+- [x] **4. docker-compose completo** - `docker-compose.yml`
+      `docker compose up --build` sobe redis, jaeger, gateway, 3 APIs, 2 workers e a carga inicial.
 
-- [x] **5. Fluxo completo** - `scripts/demo_fluxo.py`
+- [x] **5. Deploy em nuvem (free tier)** - `render.yaml`, `deploy/render/`
+      URL publica: ver README (secao "URL publica").
 
-- [x] **6. README com diagrama** da arquitetura dos tres servicos.
+- [x] **6. Resiliencia** - `servicos/comum/{resiliencia,circuit_breaker}.py`, `servicos/gateway/internos.py`
+      Tempo-limite, retentativa com backoff exponencial + jitter e circuit breaker no gateway, na geracao e na recuperacao.
+
+- [x] **7. Observabilidade** - `servicos/comum/rastreamento.py`, `servicos/comum/fila.py`
+      OpenTelemetry + Jaeger: trace unico gateway -> geracao -> fila -> worker -> recuperacao -> ingestao.
+
+- [x] **8. HTTPS** no servico publicado - TLS do Render / Caddy (`deploy/Caddyfile`), redirecionamento + HSTS no gateway.
+
+- [x] **9. Secao de conformidade no README** (LGPD)
+
+- [x] **10. Relatorio de trade-offs** - `docs/RELATORIO-TRADEOFFS.md`
 
 ## Extensoes opcionais
 
-- [x] Reordenar os trechos por relevancia (reranking) - `servicos/recuperacao/rerank.py`
-- [x] Citar quais documentos embasaram a resposta - campo `fontes`
-- [x] Avaliacao automatica simples da qualidade da resposta - `servicos/geracao/avaliacao.py`
-- [ ] Trocar TF-IDF por embeddings de verdade (sentence-transformers)
+- [x] Autoescalonamento de workers conforme o tamanho da fila - `scripts/autoescalar.py`
+- [ ] Componente serverless ou na borda
+- [x] CI/CD publicando automaticamente a cada commit - `.github/workflows/ci.yml` + autoDeploy do Render
+- [x] Painel de metricas - `GET /painel` no gateway
+- [ ] Manifests de Kubernetes
 
 ## Antes de entregar
 
-- [x] Desligue a internet: o modo simulado do LLM mantem o sistema de pe?
-- [x] Derrube o servico de recuperacao: o disjuntor abre como esperado?
-- [x] A chave da API esta FORA do codigo (em variavel de ambiente)?
+- [x] Clone do zero e rode o comando unico - o CI faz isso a cada commit (job `compose`)
+- [ ] A URL publica esta no ar?
+- [x] Toda configuracao esta em variavel de ambiente (nada fixo no codigo)?
+- [x] Os logs estao livres de dados pessoais? (sem IP, sem corpo, usuario pseudonimizado)
